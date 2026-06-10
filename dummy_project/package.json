@@ -4,7 +4,7 @@
   "description": "Dummy project to test Dependabot and DURC AI agent",
   "dependencies": {
     "lodash": "4.17.15",
-    "uuid": "3.3.2"
+    "uuid": "14.0.0"
   },
   "scripts": {
     "test": "node --test test.js"
