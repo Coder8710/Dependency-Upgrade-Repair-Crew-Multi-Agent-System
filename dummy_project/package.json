@@ -3,7 +3,7 @@
   "version": "1.0.0",
   "description": "Dummy project to test Dependabot and DURC AI agent",
   "dependencies": {
-    "lodash": "4.17.15",
+    "lodash": "4.18.1",
     "uuid": "3.3.2"
   },
   "scripts": {
