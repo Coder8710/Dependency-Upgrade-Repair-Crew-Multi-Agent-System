@@ -1,0 +1,13 @@
+version: 2
+updates:
+  # Watch Python dependencies
+  - package-ecosystem: "pip"
+    directory: "/dummy_project"
+    schedule:
+      interval: "weekly"
+
+  # Watch JS dependencies
+  - package-ecosystem: "npm"
+    directory: "/dummy_project"
+    schedule:
+      interval: "weekly"
