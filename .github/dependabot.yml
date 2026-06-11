@@ -5,9 +5,17 @@ updates:
     directory: "/dummy_project"
     schedule:
       interval: "weekly"
+    groups:
+      all-python-deps:
+        patterns:
+          - "*"
 
   # Watch JS dependencies
   - package-ecosystem: "npm"
     directory: "/dummy_project"
     schedule:
       interval: "weekly"
+    groups:
+      all-js-deps:
+        patterns:
+          - "*"

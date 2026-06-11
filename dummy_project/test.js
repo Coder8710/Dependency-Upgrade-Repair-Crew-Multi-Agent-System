@@ -1,9 +1,9 @@
-const { test } = require('node:test');
-const assert = require('node:assert/strict');
-const { processUrlParam } = require('./app');
+const test = require('node:test');
+const assert = require('node:assert');
+const { generateId } = require('./app.js');
 
-test('processUrlParam correctly encodes + sign', () => {
-    // escape('user+name') -> 'user+name' (Bug!)
-    // encodeURIComponent('user+name') -> 'user%2Bname' (Fix!)
-    assert.strictEqual(processUrlParam('user+name'), 'user%2Bname');
+test('generates uuid correctly', () => {
+    const id = generateId();
+    assert.strictEqual(typeof id, 'string');
+    assert.strictEqual(id.length > 10, true);
 });

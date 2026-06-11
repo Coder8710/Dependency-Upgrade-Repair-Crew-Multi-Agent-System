@@ -1,8 +1,9 @@
-const _ = require('lodash');
+const uuid = require('uuid');
 
-// BUGGY JS API: uses deprecated escape() instead of encodeURIComponent()
-function processUrlParam(param) {
-    return escape(param);
+function generateId() {
+    // In uuid v3, this is valid. 
+    // In uuid v8+, it was removed and throws TypeError. Modern is: const { v4: uuidv4 } = require('uuid');
+    return uuid.v4();
 }
 
-module.exports = { processUrlParam };
+module.exports = { generateId };
