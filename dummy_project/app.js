@@ -1,8 +1,8 @@
 const _ = require('lodash');
 
-// BUGGY JS API: uses deprecated escape() instead of encodeURIComponent()
+// FIXED JS API: uses encodeURIComponent() instead of escape()
 function processUrlParam(param) {
-    return escape(param);
+    return encodeURIComponent(param);
 }
 
 module.exports = { processUrlParam };
