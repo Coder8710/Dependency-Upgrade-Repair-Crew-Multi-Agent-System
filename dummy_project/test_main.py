@@ -17,3 +17,11 @@ def test_run_query():
     res = run_query()
     assert len(res) == 1
     assert res[0][0] == 1
+
+from main import create_user_from_dict
+
+def test_pydantic_user():
+    # Will throw AttributeError in Pydantic 2.0 because parse_obj was removed
+    user = create_user_from_dict({"name": "Charlie"})
+    assert user.name == "Charlie"
+

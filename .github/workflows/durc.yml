@@ -42,6 +42,9 @@ jobs:
           # Install AI agent dependencies globally on VM
           pip install -r Agentic_AI_POC_main/requirements.txt
           
+          # Install target project Python dependencies
+          pip install -r dummy_project/requirements.txt
+          
           # Install target project Node dependencies
           cd dummy_project
           npm install
