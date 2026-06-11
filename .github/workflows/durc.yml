@@ -1,0 +1,63 @@
+name: DURC — Dependabot Auto-Repair
+
+on:
+  pull_request:
+    types: [opened, synchronize, reopened]
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  durc-repair:
+    if: github.actor == 'dependabot[bot]'
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout PR branch
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ github.head_ref }}
+          fetch-depth: 0
+
+      - name: Setup Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: '20'
+
+      - name: Configure AWS credentials
+        uses: aws-actions/configure-aws-credentials@v4
+        with:
+          aws-access-key-id: ${{ secrets.AWS_ACCESS_KEY_ID }}
+          aws-secret-access-key: ${{ secrets.AWS_SECRET_ACCESS_KEY }}
+          aws-region: us-east-1
+
+      - name: Install dependencies
+        run: |
+          # Install AI agent dependencies globally on VM
+          pip install -r Agentic_AI_POC_main/requirements.txt
+          
+          # Install target project Node dependencies
+          cd dummy_project
+          npm install
+
+      - name: Run DURC repair agent
+        env:
+          AWS_DEFAULT_REGION: us-east-1
+          CREWAI_MODEL: bedrock/us.amazon.nova-pro-v1:0
+        run: |
+          cd Agentic_AI_POC_main
+          python cra_poc.py
+
+      - name: Commit DURC fixes
+        run: |
+          git config user.name "durc-bot"
+          git config user.email "durc-bot@users.noreply.github.com"
+          git add .
+          git diff --cached --quiet || git commit -m "fix: apply DURC dependency repair [skip ci]"
+          git push origin ${{ github.head_ref }}
