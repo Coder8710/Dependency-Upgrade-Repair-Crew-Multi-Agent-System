@@ -18,7 +18,8 @@ app = Flask(__name__)
 
 @app.before_first_request
 def setup():
-    app.config['SETUP_DONE'] = True
+    if not app.config.get('SETUP_DONE'):
+        app.config['SETUP_DONE'] = True
 
 @app.route('/')
 def index():
