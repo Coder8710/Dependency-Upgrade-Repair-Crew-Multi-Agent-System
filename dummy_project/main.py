@@ -15,9 +15,11 @@ def create_user_from_dict(data_dict):
 
 app = Flask(__name__)
 
-@app.before_first_request
 def setup():
     app.config['SETUP_DONE'] = True
+
+with app.app_context():
+    app.before_first_request(setup)
 
 @app.route('/')
 def index():
