@@ -1,3 +1,5 @@
 SQLAlchemy==1.4.46
 pydantic==1.10.8
 Flask==2.0.3
+Werkzeug==2.0.3
+PyJWT==1.7.1
