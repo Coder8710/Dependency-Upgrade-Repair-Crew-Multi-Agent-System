@@ -1,0 +1,31 @@
+# Dependency Upgrade Repair Crew (DURC) - dependencies
+# Install with: pip install -r requirements.txt
+#
+# Python requirement:
+#   Use Python >=3.10,<3.14.
+#   CrewAI 1.x currently does not install on Python 3.14.
+
+# CrewAI orchestration and built-in tools
+crewai>=1.14.0,<2.0.0
+crewai-tools
+
+# AWS Bedrock access for the CrewAI LLM
+boto3>=1.34.0
+python-dotenv>=1.0.0
+
+# Direct imports used by cra_poc.py
+pydantic>=2.0.0
+rich>=13.0.0
+
+# Formatting and test execution
+black>=24.0.0
+pytest>=8.0.0
+
+# Target project dependencies
+numpy>=1.26.0
+pandas>=2.0.0
+
+# AWS Bedrock setup:
+#   1. Configure an AWS profile via `aws configure --profile <name>`
+#   2. Add AWS_PROFILE=your-profile-name to .env
+#   3. Ensure the profile has bedrock:InvokeModel permission for MODEL_ID
