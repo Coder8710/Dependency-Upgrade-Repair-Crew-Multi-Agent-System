@@ -39,6 +39,9 @@ jobs:
 
       - name: Install dependencies
         run: |
+          # Ensure setuptools and wheel are available to build older packages from source
+          pip install --upgrade pip setuptools wheel
+          
           # Install AI agent dependencies globally on VM
           pip install -r Agentic_AI_POC_main/requirements.txt
           
