@@ -1,48 +1,38 @@
-# System Prompt & Context Guide (For AI Coding Assistants)
+# DURC Project: AI Assistant Context Guide
 
-**Target Audience**: Other AI agents (Cursor, Copilot, Cline, Antigravity, etc.)
-**Purpose**: To provide deep context on the internal mechanics of this repository, so you can assist the human developer without breaking established patterns or introducing regressions.
+Welcome, fellow AI Assistant (Cursor, Copilot, Cline, Antigravity, etc.)! 
+This document provides the critical context you need to assist the human developer with the Dependency Upgrade Repair Crew (DURC) project. Please read this entirely before modifying any project files.
 
----
+## 🎯 Project Goal
+DURC is an autonomous CrewAI system that runs in GitHub Actions. It is triggered by Dependabot PRs. When a dependency upgrade breaks the code, DURC searches the web for migration guides, fixes the broken APIs, verifies the tests, and pushes the fix back to the PR.
 
-## 1. Project Overview
-This repository houses **DURC (Dependency Upgrade Repair Crew)**, an autonomous CrewAI system that fixes breaking code changes caused by Dependabot package upgrades. 
+## 📂 Directory Structure
+- `.github/workflows/durc.yml`: The CI pipeline. Triggers the agent.
+- `Agentic_AI_POC_main/cra_poc.py`: The CrewAI orchestration script. Contains the Master Agent, Python Repair Agent, and JS Repair Agent.
+- `dummy_project/`: A sandboxed application (`main.py`, `app.js`) with legacy API usage. The agent runs tests here to find and fix errors.
 
-The repository consists of two main parts:
-1. `Agentic_AI_POC_main/`: The CrewAI orchestration code (`cra_poc.py`) and agent environment.
-2. `dummy_project/`: A sandboxed, deliberately broken project used to test the agent's ability to fix Python and JavaScript code.
+## ⚠️ Critical Quirks & Gotchas (DO NOT IGNORE)
 
----
+### 1. Python Environment Restrictions
+- **Version**: We strictly use **Python 3.11**. Do NOT upgrade the CI to Python 3.12. Older packages (like `pandas==1.5.3`) lack precompiled wheels for 3.12 and fail to build from source because modern setuptools removed `pkg_resources`.
+- **Global Dependencies**: The CI pipeline installs *both* the agent's dependencies and the `dummy_project` dependencies into the same global runner environment.
+- **Rule**: NEVER add an old test dependency to `dummy_project/requirements.txt` that conflicts with the agent's modern dependencies (e.g., `PyJWT`, `pydantic`). This will crash the agent on boot.
 
-## 2. Critical Implementation Details
+### 2. CrewAI Tool Execution
+- **Caching**: The `RunTargetCommandTool` runs `pytest` and `npm test`. Tool caching MUST remain disabled (`cache_function = lambda *_, **__: False`). If caching is enabled, the agent will receive stale test results and enter an infinite failure loop.
+- **Logging**: We intercept `sys.stdout` via `_TeeStream` to write LLM thoughts to `crew_run.log`. It explicitly strips ANSI codes. Do not modify the teardown safety check (`if getattr(self._fh, "stream", None) and not self._fh.stream.closed`) or Python will throw an `AttributeError` on exit.
 
-### Pipeline Execution (`.github/workflows/durc.yml`)
-- **Python Versioning**: The workflow strictly uses **Python 3.11**. This is a highly deliberate "sweet spot". Python 3.12 fails to build legacy Python packages (like `pandas==1.5.3`) from source due to the removal of `pkg_resources` in modern `setuptools`. Python 3.11 has precompiled wheels for the legacy test packages while still satisfying modern requirements (e.g., `pandas==3.0.3` requires `>=3.11`). **Do not bump the CI to Python 3.12+.**
-- **Dependabot Secrets**: The agent relies on `TAVILY_API_KEY`, `AWS_ACCESS_KEY_ID`, and `AWS_SECRET_ACCESS_KEY`. Because Dependabot triggers the workflow, these MUST be stored in **Dependabot Secrets**, not standard Actions Secrets.
+### 3. Agent Capabilities
+The agents have access to:
+- `TavilySearchTool`: For web searches.
+- `ScrapeWebsiteTool`: For reading full migration guides (essential, as search snippets are too short).
+- `FileReadTool` / `FileWriterTool`: For code modification.
+- `RunTargetCommandTool`: For test verification.
 
-### Agent Core (`Agentic_AI_POC_main/cra_poc.py`)
-- **Custom Logging (`_TeeStream`)**: We intercept `sys.stdout` to pipe all LLM "thoughts" to `crew_run.log`. 
-  - *Quirk*: We use a regex (`\x1b\[[0-9;]*[mGKHF]`) to strip ANSI color codes so the log remains human-readable plain text. 
-  - *Quirk*: Python's shutdown sequence can tear down the `logging.FileHandler` before `sys.stdout` is flushed. We explicitly check `if getattr(self._fh, "stream", None) and not self._fh.stream.closed:` to prevent `AttributeError` on exit.
-- **Custom Tools (`RunTargetCommandTool`)**: Executes `pytest` or `npm test` inside `dummy_project/`.
-  - *Critical Config*: Tool caching MUST be disabled (`cache_function = lambda *_, **__: False`). If caching is enabled, CrewAI will return the same failing test output even after the agent modifies the source code, causing an infinite failure loop.
-- **Research Tools**: The agents use both `TavilySearchTool` and `ScrapeWebsiteTool`. This is necessary because Tavily's search snippets are often too short to contain the exact API syntax change; `ScrapeWebsiteTool` allows the agent to read the full migration guide.
-
-### The Dummy Project (`dummy_project/`)
-This folder contains the test cases for the agent. 
-- **Rule for modifying dummy_project**: NEVER include global packages that conflict with `crewai`'s dependencies (e.g., `PyJWT`, `pydantic`). Because the CI pipeline installs both the agent and the dummy project into the same global runner environment, an old dummy dependency will overwrite the agent's modern dependency, causing `cra_poc.py` to crash on boot.
-- **Current Test Cases**:
-  - **Python**: `pandas 1.5.3` (df.append removal), `numpy 1.23.5` (np.bool removal), `Pillow 9.5.0` (Image.ANTIALIAS removal).
-  - **JavaScript**: `lodash 3.10.1` (_.pluck, _.contains removal), `uuid 3.4.0` (path export removal), `express-validator 5.3.1` (/check subpath removal).
-
----
-
-## 3. How to add new Test Cases
-If the user asks you to add a new breakage scenario to test the agent:
-1. Find a library with a well-documented, major API breaking change.
-2. Verify the library does NOT conflict with `crewai` core dependencies.
-3. Add the *old* version to `dummy_project/requirements.txt` or `dummy_project/package.json`.
-4. Write a function in `main.py` or `app.js` using the *deprecated* syntax.
-5. Write a corresponding unit test in `test_main.py` or `test.js`.
-6. Ensure the test passes locally on the old dependencies.
-7. Push the changes. When Dependabot bumps the version, the test will fail in CI, and the agent will be forced to search the web to fix your deprecated syntax.
+## 🛠️ How to Add a New Test Case
+If the user asks you to add a new breakage scenario to `dummy_project/`:
+1. Find a library with a known breaking API change (e.g., pandas `append` to `concat`).
+2. Add the *old* version to `requirements.txt` or `package.json`.
+3. Write legacy code using the old syntax.
+4. Write a unit test that currently passes.
+5. Push the code. Dependabot will bump the library, breaking the test and triggering the agent to fix it.

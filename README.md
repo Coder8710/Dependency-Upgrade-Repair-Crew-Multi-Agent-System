@@ -25,25 +25,9 @@ When a tool like Dependabot bumps a library to a major new version, it often res
 
 ```mermaid
 graph TD
-    Dependabot[Dependabot PR] -->|Triggers| CI[GitHub Actions durc.yml]
-    CI -->|Executes| Orchestrator[Master Orchestration Agent]
-    
-    Orchestrator -->|Delegates JS Tasks| JSAgent[JavaScript Repair Agent]
-    Orchestrator -->|Delegates Python Tasks| PyAgent[Python Repair Agent]
-    
-    JSAgent -->|Uses| Search[Tavily Search Tool]
-    JSAgent -->|Uses| Scraper[Web Scraper Tool]
-    JSAgent -->|Runs Tests| JSCommand[Run Target Command Tool]
-    JSAgent -->|Modifies| JSFiles[dummy_project/app.js]
-    
-    PyAgent -->|Uses| Search
-    PyAgent -->|Uses| Scraper
-    PyAgent -->|Runs Tests| PyCommand[Run Target Command Tool]
-    PyAgent -->|Modifies| PyFiles[dummy_project/main.py]
-    
-    JSFiles --> CI
-    PyFiles --> CI
-    CI -->|Git Push| Repo[Commit to PR]
+    Master[Master Orchestration Agent]
+    Master --> PyAgent[Python Repair Agent]
+    Master --> JSAgent[JavaScript Repair Agent]
 ```
 
 ### Technologies Used
