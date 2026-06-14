@@ -34,7 +34,7 @@ from typing import Any, Type
 from boto3.session import Session as BotoSession
 from crewai import Agent, Crew, LLM, Process, Task
 from crewai.tools import BaseTool
-from crewai_tools import FileReadTool, FileWriterTool, TavilySearchTool
+from crewai_tools import FileReadTool, FileWriterTool, TavilySearchTool, ScrapeWebsiteTool
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
@@ -319,6 +319,7 @@ def build_crew(snapshot: dict) -> Crew:
         FileWriterTool(),
         RunTargetCommandTool(),
         TavilySearchTool(),
+        ScrapeWebsiteTool(),
     ]
 
     master_agent = Agent(
@@ -356,7 +357,8 @@ def build_crew(snapshot: dict) -> Crew:
             "You are a Python maintainer specialising in dependency-upgrade "
             "breakages. When a test fails due to a removed or changed API, "
             "you use TavilySearchTool to find the migration guide or "
-            "changelog for that library version. You always read the full "
+            "changelog for that library version, and ScrapeWebsiteTool to read the "
+            "pages in detail. You always read the full "
             "source file before editing, rewrite the entire file with "
             "FileWriterTool (never partial edits), format with black, then "
             "rerun the test suite. You never return without attaching the "
@@ -381,7 +383,8 @@ def build_crew(snapshot: dict) -> Crew:
             "You are a JavaScript maintainer specialising in dependency-upgrade "
             "breakages in Node.js and npm packages. When a test fails due to a "
             "removed or changed API, you use TavilySearchTool to find the "
-            "migration guide or changelog for that package version. You always "
+            "migration guide or changelog for that package version, and ScrapeWebsiteTool "
+            "to read the pages in detail. You always "
             "read the full source file before editing, rewrite the entire file "
             "with FileWriterTool (never partial edits), then rerun npm test. "
             "You never return without attaching the final passing test output."
@@ -414,7 +417,7 @@ PYTHON REPAIR STEPS — iterate until all Python tests pass:
       what behaviour is expected.
    c. Use TavilySearchTool to search for the breaking change — e.g.:
       "<library> <version> removed <api> migration" or
-      "<library> changelog <version>".
+      "<library> changelog <version>". Use ScrapeWebsiteTool on the most promising URL to read the detailed solution.
    d. Rewrite the COMPLETE source file using FileWriterTool (overwrite=true).
       Fix only the deprecated/removed API. Do not change anything else.
    e. Format the file: python -m black <filename>
@@ -455,7 +458,7 @@ JAVASCRIPT REPAIR STEPS — iterate until all JS/TS tests pass:
       what behaviour is expected.
    c. Use TavilySearchTool to search for the breaking change — e.g.:
       "<package> <version> removed <api> migration" or
-      "<package> changelog <version>".
+      "<package> changelog <version>". Use ScrapeWebsiteTool on the most promising URL to read the detailed solution.
    d. Rewrite the COMPLETE source file using FileWriterTool (overwrite=true).
       Fix only the deprecated/removed API. Do not change anything else.
    e. Run npm test again.
