@@ -34,7 +34,7 @@ graph TD
 
 #### AI & Orchestration
 - **[CrewAI](https://www.crewai.com/)**: Provides the multi-agent framework and hierarchical process management. It allows the assignment of specific roles (e.g., Python Maintainer, JS Maintainer) to independent sub-agents.
-- **Amazon Bedrock (Nova Pro)**: The foundational Large Language Model that powers the agents' reasoning, code generation, and decision-making capabilities.
+- **Amazon Bedrock (Amazon Nova Pro)**: The foundational Large Language Model that powers the agents' reasoning, code generation, and decision-making capabilities.
 
 #### Tools & Research
 - **[Tavily Search API](https://tavily.com/)**: Enables the agents to perform semantic web searches specifically optimized for LLMs to find GitHub issues, StackOverflow discussions, and library changelogs.
