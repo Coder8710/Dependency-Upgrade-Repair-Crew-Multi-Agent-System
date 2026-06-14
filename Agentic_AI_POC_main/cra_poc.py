@@ -75,13 +75,14 @@ class _TeeStream:
     def write(self, msg: str):
         self._orig.write(msg)
         clean = _ANSI_ESCAPE.sub("", msg)  # strip color codes for log
-        if clean.strip():
+        if clean.strip() and getattr(self._fh, "stream", None) and not self._fh.stream.closed:
             self._fh.stream.write(clean)
             self._fh.stream.flush()
 
     def flush(self):
         self._orig.flush()
-        self._fh.stream.flush()
+        if getattr(self._fh, "stream", None) and not self._fh.stream.closed:
+            self._fh.stream.flush()
 
     def __getattr__(self, name):
         return getattr(self._orig, name)
