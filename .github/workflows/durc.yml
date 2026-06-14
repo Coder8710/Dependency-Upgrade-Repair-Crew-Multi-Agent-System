@@ -56,6 +56,7 @@ jobs:
         env:
           AWS_DEFAULT_REGION: us-east-1
           CREWAI_MODEL: bedrock/us.amazon.nova-pro-v1:0
+          TAVILY_API_KEY: ${{ secrets.TAVILY_API_KEY }}
         run: |
           cd Agentic_AI_POC_main
           python cra_poc.py

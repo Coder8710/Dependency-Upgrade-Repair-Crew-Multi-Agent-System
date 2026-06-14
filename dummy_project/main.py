@@ -1,29 +1,27 @@
-from sqlalchemy import create_engine
-from pydantic import BaseModel
-from flask import Flask
-import jwt
+import pandas as pd
+import numpy as np
+from PIL import Image
 
-def run_query():
-    engine = create_engine("sqlite:///:memory:")
-    result = engine.execute("SELECT 1")
-    return list(result)
 
-class User(BaseModel):
-    name: str
+def get_combined_sales():
+    df1 = pd.DataFrame({"product": ["apple", "banana"], "sales": [100, 200]})
+    df2 = pd.DataFrame({"product": ["cherry"], "sales": [150]})
+    combined = df1.append(df2, ignore_index=True)
+    return combined
 
-def create_user_from_dict(data_dict):
-    return User.parse_obj(data_dict)
 
-app = Flask(__name__)
+def get_dtype_counts(arr):
+    flags = np.array([True, False, True], dtype=np.bool)
+    nums = np.array([1, 2, 3], dtype=np.int)
+    return {"flags": flags.tolist(), "nums": nums.tolist()}
 
-@app.before_first_request
-def setup():
-    app.config['SETUP_DONE'] = True
 
-@app.route('/')
-def index():
-    return "Hello"
+def compute_stats(values):
+    arr = np.array(values)
+    return {"mean": arr.mean(), "sum": arr.sum()}
 
-def decode_token_insecure(token):
-    # PyJWT 1.x allows verify=False. PyJWT 2.x completely removed it (requires options={"verify_signature": False})
-    return jwt.decode(token, verify=False)
+
+def resize_image(width, height):
+    img = Image.new("RGB", (200, 200), color=(128, 64, 32))
+    img.thumbnail((width, height), Image.ANTIALIAS)
+    return img.size

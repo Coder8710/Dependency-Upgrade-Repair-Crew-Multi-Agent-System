@@ -5,3 +5,4 @@ __pycache__/
 *.pyc
 .pytest_cache/
 target_project/PR_SUMMARY.md
+crew_run.log

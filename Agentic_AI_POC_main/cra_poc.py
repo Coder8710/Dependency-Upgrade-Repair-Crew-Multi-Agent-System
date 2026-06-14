@@ -5,7 +5,7 @@ Demonstrates a hierarchical multi-agent workflow that fixes breaking changes
 caused by library updates.
 
 The crew is dynamic:
-  - It discovers files in `target_project/` at runtime.
+  - It discovers files in `dummy_project/` at runtime.
   - It detects languages in use and selects matching test runners.
   - A master agent coordinates language-specific repair agents.
 
@@ -24,15 +24,17 @@ Run:
 """
 
 import difflib
+import logging
 import os
+import re
 from pathlib import Path
 import sys
-from typing import Type
+from typing import Any, Type
 
 from boto3.session import Session as BotoSession
 from crewai import Agent, Crew, LLM, Process, Task
 from crewai.tools import BaseTool
-from crewai_tools import FileReadTool, FileWriterTool
+from crewai_tools import FileReadTool, FileWriterTool, TavilySearchTool
 from dotenv import load_dotenv
 from pydantic import BaseModel, Field
 
@@ -56,6 +58,50 @@ MODEL_ID = "us.anthropic.claude-sonnet-4-5-20250929-v1:0"
 # Target directory to run analysis and tests against
 BASE_DIR = Path("../dummy_project").resolve()
 
+# Log file written next to this script
+LOG_FILE = Path(__file__).parent / "crew_run.log"
+
+
+_ANSI_ESCAPE = re.compile(r"\x1b\[[0-9;]*[mGKHF]")
+
+
+class _TeeStream:
+    """Mirror every write() to both the original stdout and the log file."""
+
+    def __init__(self, original, file_handler: logging.FileHandler):
+        self._orig = original
+        self._fh = file_handler
+
+    def write(self, msg: str):
+        self._orig.write(msg)
+        clean = _ANSI_ESCAPE.sub("", msg)  # strip color codes for log
+        if clean.strip():
+            self._fh.stream.write(clean)
+            self._fh.stream.flush()
+
+    def flush(self):
+        self._orig.flush()
+        self._fh.stream.flush()
+
+    def __getattr__(self, name):
+        return getattr(self._orig, name)
+
+
+def _setup_logging() -> logging.FileHandler:
+    """Open crew_run.log (overwrite each run) and attach it to root logger."""
+    fh = logging.FileHandler(LOG_FILE, mode="w", encoding="utf-8")
+    fh.setLevel(logging.DEBUG)
+    fh.setFormatter(
+        logging.Formatter("%(asctime)s [%(levelname)s] %(message)s", datefmt="%H:%M:%S")
+    )
+    root = logging.getLogger()
+    root.setLevel(logging.DEBUG)
+    root.addHandler(fh)
+    # Keep noisy third-party libs out of the log
+    for lib in ("httpx", "httpcore", "urllib3", "botocore", "boto3"):
+        logging.getLogger(lib).setLevel(logging.WARNING)
+    return fh
+
 
 class ShellCommandInput(BaseModel):
     command: str = Field(
@@ -69,7 +115,6 @@ class ShellCommandInput(BaseModel):
         le=600,
     )
 
-
 class RunTargetCommandTool(BaseTool):
     name: str = "run_shell_command"
     description: str = (
@@ -78,6 +123,7 @@ class RunTargetCommandTool(BaseTool):
     )
     args_schema: Type[BaseModel] = ShellCommandInput
     base_dir: str = Field(default_factory=lambda: str(BASE_DIR))
+    cache_function: Any = Field(default=lambda *_, **__: False)
 
     def _run(self, command: str, timeout_seconds: int = 120) -> str:
         command_for_check = command.replace("\\", "/").lower()
@@ -130,7 +176,6 @@ class RunTargetCommandTool(BaseTool):
             f"STDERR:\n{_trim_output(completed.stderr)}"
         )
 
-
 def _trim_output(output: str, limit: int = 12000) -> str:
     if len(output) <= limit:
         return output
@@ -138,13 +183,11 @@ def _trim_output(output: str, limit: int = 12000) -> str:
     omitted = len(output) - limit
     return output[:limit] + f"\n\n... truncated {omitted} characters ..."
 
-
 def _scan_target_dir(base: Path) -> dict:
     """
-    Walk target_project/ and return a structured snapshot:
+    Walk the target directory and return a structured snapshot:
       files        - list of relative file paths
       languages    - detected languages based on extensions
-      test_runner  - best-guess primary test command
       test_files   - files that look like tests
       source_files - non-test source files
     """
@@ -166,15 +209,6 @@ def _scan_target_dir(base: Path) -> dict:
         ".kt": "Kotlin",
         ".php": "PHP",
         ".swift": "Swift",
-    }
-
-    test_runner_map = {
-        "Python": "python -m pytest -v",
-        "JavaScript": "npm test",
-        "Java": "mvn test",
-        "Go": "go test ./...",
-        "Ruby": "bundle exec rspec",
-        "Rust": "cargo test",
     }
 
     all_files: list[str] = []
@@ -204,22 +238,9 @@ def _scan_target_dir(base: Path) -> dict:
             else:
                 source_files.append(rel)
 
-    seen: set[str] = set()
-    test_runners: list[str] = []
-    for lang in sorted(languages):
-        runner = test_runner_map.get(lang)
-        if runner and runner not in seen:
-            seen.add(runner)
-            test_runners.append(runner)
-
-    if not test_runners:
-        test_runners = ["echo 'No known test runner detected'"]
-
     return {
         "files": all_files,
         "languages": sorted(languages),
-        "test_runner": test_runners[0],
-        "test_runners": test_runners,
         "test_files": test_files,
         "source_files": source_files,
     }
@@ -234,13 +255,8 @@ def _snapshot_text(snapshot: dict) -> str:
     source_list = (
         "\n".join(f"  - {f}" for f in snapshot["source_files"]) or "  (none found)"
     )
-    runners_str = "\n".join(f"  - {r}" for r in snapshot["test_runners"])
-
     return f"""\
 Detected language(s): {lang_str}
-
-Test runners:
-{runners_str}
 
 All files:
 {file_list}
@@ -255,35 +271,25 @@ Likely test files:
 
 def _crew_instructions(snapshot: dict) -> str:
     return f"""\
-You are the Dependency Upgrade Repair Crew (DURC), a hierarchical CrewAI system for
-repairing code that broke after dependency or runtime upgrades.
+## DURC System Context
 
-Runtime snapshot of target_project:
+You are part of the Dependency Upgrade Repair Crew (DURC), a hierarchical CrewAI
+system. Your goal is to repair source code that broke after a dependency version bump.
+
+Working directory: {BASE_DIR}
+
+## Project Snapshot
 {_snapshot_text(snapshot)}
 
-Operating rules:
-- The crew process runs with current directory set to: {BASE_DIR}.
-- Prefer bare filenames from the runtime snapshot, such as sales_analysis.py.
-- Never create nested target_project/target_project paths.
-- Only fix breakages caused by stale/deprecated APIs, renamed symbols, or changed
-  call signatures. Preserve intended behavior and public test expectations.
-- The master agent owns initial observation, routing, final verification, and
-  PR_SUMMARY.md.
-- The master agent must not rewrite source code itself when a language
-  specialist can own that repair.
-- If all test runners pass during observe, do not delegate repair work.
-- Delegate Python files, pytest failures, pandas issues, and numpy issues to the
-  Python Repair Agent.
-- Delegate JavaScript, TypeScript, npm, Node, package, or browser API failures to
-  the JavaScript Repair Agent.
-- Specialists must read relevant source and test files before editing.
-- Specialists must rewrite complete files with FileWriterTool and pass
-  overwrite=true for existing files.
-- Specialists must run relevant formatters and tests after edits.
-- Specialists must continue debugging until their delegated tests pass, then
-  return a concise repair report to the master.
-- Delete temporary helper files before finishing.
-- Write PR_SUMMARY.md with Problem, Root Cause, Remediation, and Verification.
+## Ground Rules
+- All file operations run from: {BASE_DIR}
+- Use bare filenames as listed in the snapshot (e.g. main.py, app.js).
+- Never construct nested subdirectory paths when reading or writing files.
+- Only fix breakages caused by upgraded dependencies: removed APIs, renamed symbols,
+  changed call signatures, or altered constructor arguments.
+- Preserve all existing business logic and test expectations exactly.
+- Always run the test suite after edits to confirm the fix works.
+- Report the final passing test output as proof of success.
 """
 
 
@@ -312,24 +318,24 @@ def build_crew(snapshot: dict) -> Crew:
         FileReadTool(),
         FileWriterTool(),
         RunTargetCommandTool(),
+        TavilySearchTool(),
     ]
 
     master_agent = Agent(
         role="DURC Master Agent",
         goal=(
-            "Analyse the project snapshot and decide which specialist agents "
-            "need to act. Delegate Python failures to the Python Repair Agent "
-            "and JavaScript failures to the JavaScript Repair Agent. "
-            "Accept a specialist's result only when it confirms passing tests."
+            "Determine which language agents need to act based on the project "
+            "snapshot. Delegate Python test failures to the Python Repair Agent "
+            "and JavaScript/TypeScript test failures to the JavaScript Repair Agent. "
+            "Only accept a specialist result when it includes confirmed passing test output."
         ),
         backstory=(
-            "You are a senior engineering lead overseeing an automated "
-            "dependency-upgrade repair crew. Your job is purely coordination: "
-            "you read the project snapshot, identify which languages have "
-            "failures, delegate repair work to the right specialist, and "
-            "confirm that the specialist has verified their fixes with passing "
-            "tests before considering the task complete. You never touch files "
-            "or run commands yourself."
+            "You are a senior engineering lead coordinating an automated "
+            "dependency-upgrade repair system. You do not touch files or run "
+            "commands directly. Your job is to read the project snapshot, "
+            "identify which languages are present, delegate repair work to the "
+            "correct specialist agent, and verify that tests pass before "
+            "marking the job complete."
         ),
         llm=llm,
         tools=[],  # Must be empty for hierarchical manager
@@ -340,21 +346,21 @@ def build_crew(snapshot: dict) -> Crew:
     python_agent = Agent(
         role="Python Repair Agent",
         goal=(
-            "Run the Python test suite. If all tests pass, report success. "
-            "If any tests fail, read the failing source and test files, fix "
-            "the deprecated or broken API usage, rewrite the complete file "
-            "with FileWriterTool, then run the test suite again. Keep "
-            "iterating until all Python tests pass, then return a concise "
-            "repair report with the passing test output as proof."
+            "Run the Python test suite. If tests pass, report success. "
+            "If tests fail, diagnose the root cause, search for the modern "
+            "API replacement, rewrite the broken source file completely, "
+            "then rerun the tests. Iterate until all Python tests pass and "
+            "return the passing test output as proof."
         ),
         backstory=(
-            "You are a careful Python maintainer who specialises in "
-            "dependency-upgrade breakages — especially pandas, numpy, and "
-            "pytest API changes. You always read the full source and test "
-            "files before editing, rewrite complete files (never partial "
-            "edits), run black for formatting after edits, and loop on the "
-            "test command until every delegated Python test passes. You "
-            "never return without attaching the passing pytest output."
+            "You are a Python maintainer specialising in dependency-upgrade "
+            "breakages. When a test fails due to a removed or changed API, "
+            "you use TavilySearchTool to find the migration guide or "
+            "changelog for that library version. You always read the full "
+            "source file before editing, rewrite the entire file with "
+            "FileWriterTool (never partial edits), format with black, then "
+            "rerun the test suite. You never return without attaching the "
+            "final passing pytest output."
         ),
         llm=llm,
         tools=repair_tools,
@@ -365,20 +371,20 @@ def build_crew(snapshot: dict) -> Crew:
     javascript_agent = Agent(
         role="JavaScript Repair Agent",
         goal=(
-            "Run the JavaScript/TypeScript test suite (npm test). If all "
-            "tests pass, report success. If any tests fail, read the failing "
-            "source and test files, fix the stale or removed API usage, "
-            "rewrite the complete file with FileWriterTool, then run the "
-            "test suite again. Keep iterating until all JS/TS tests pass, "
-            "then return a concise repair report with the passing test "
-            "output as proof."
+            "Run the JavaScript/TypeScript test suite (npm test). If tests "
+            "pass, report success. If tests fail, diagnose the root cause, "
+            "search for the modern API replacement, rewrite the broken source "
+            "file completely, then rerun the tests. Iterate until all JS/TS "
+            "tests pass and return the passing test output as proof."
         ),
         backstory=(
-            "You are a pragmatic JavaScript and TypeScript maintainer who "
-            "specialises in Node, npm, and browser API breakages. You read "
-            "failing output carefully before editing, rewrite complete files, "
-            "and loop on npm test until every delegated JS/TS test passes. "
-            "You never return without attaching the passing test output."
+            "You are a JavaScript maintainer specialising in dependency-upgrade "
+            "breakages in Node.js and npm packages. When a test fails due to a "
+            "removed or changed API, you use TavilySearchTool to find the "
+            "migration guide or changelog for that package version. You always "
+            "read the full source file before editing, rewrite the entire file "
+            "with FileWriterTool (never partial edits), then rerun npm test. "
+            "You never return without attaching the final passing test output."
         ),
         llm=llm,
         tools=repair_tools,
@@ -390,64 +396,81 @@ def build_crew(snapshot: dict) -> Crew:
 
     python_task = Task(
         description=f"""\
-PYTHON REPAIR: run the Python test suite and fix any failures.
-
 {task_context}
 
-Your steps (iterate until all Python tests pass):
-1. Run the test suite: python -m pytest -v
-2. If all tests pass, report SUCCESS with the full pytest output and stop.
-3. If any tests fail:
-   a. Read each failing source file using FileReadTool.
-   b. Read the test file(s) using FileReadTool to understand expectations.
-   c. Identify the deprecated or broken API call from the traceback.
-   d. Rewrite the COMPLETE source file with FileWriterTool (overwrite=true).
-      Fix only the deprecated/broken API — preserve all other behaviour.
-   e. Run python -m black <filename> to format.
-   f. Run python -m pytest -v again.
-   g. Repeat from step 3 until pytest exits with code 0.
-4. Return a repair report: files changed, APIs fixed, and the passing
-   pytest output as proof.
+PYTHON REPAIR STEPS — iterate until all Python tests pass:
 
-IMPORTANT: Only fix Python source files listed in the snapshot above.
-Never create nested target_project/ paths.
+1. First, install the project's Python dependencies:
+   pip install -r requirements.txt
+
+2. Run the test suite:
+   python -m pytest -v
+
+3. If all tests pass → report SUCCESS with the full pytest output and stop.
+
+4. If any tests fail:
+   a. Read the failing source file(s) using FileReadTool.
+   b. Read the corresponding test file(s) using FileReadTool to understand
+      what behaviour is expected.
+   c. Use TavilySearchTool to search for the breaking change — e.g.:
+      "<library> <version> removed <api> migration" or
+      "<library> changelog <version>".
+   d. Rewrite the COMPLETE source file using FileWriterTool (overwrite=true).
+      Fix only the deprecated/removed API. Do not change anything else.
+   e. Format the file: python -m black <filename>
+   f. Run python -m pytest -v again.
+   g. If tests still fail, repeat from step 4.
+
+5. Return a repair report covering:
+   - Which files were changed
+   - Which API was broken and what replaced it
+   - The final passing pytest output (exit code 0) as proof
 """,
         expected_output=(
-            "Either a SUCCESS report (all tests already passed, with pytest "
-            "output) or a REPAIR report listing: files changed, deprecated "
-            "APIs replaced with modern equivalents, and the final passing "
-            "pytest output confirming exit code 0."
+            "A SUCCESS report if tests were already passing (with pytest output), "
+            "or a REPAIR report listing: files changed, the deprecated API and its "
+            "modern replacement, and the final pytest output confirming exit code 0."
         ),
         agent=python_agent,
     )
 
     javascript_task = Task(
         description=f"""\
-JAVASCRIPT REPAIR: run the JavaScript/TypeScript test suite and fix any failures.
-
 {task_context}
 
-Your steps (iterate until all JS/TS tests pass):
-1. Run the test suite: npm test
-2. If all tests pass, report SUCCESS with the full test output and stop.
-3. If any tests fail (or if no package.json / npm test exists, skip and
-   report NO_JS_TESTS):
-   a. Read each failing source file using FileReadTool.
-   b. Read the test file(s) using FileReadTool to understand expectations.
-   c. Identify the stale or removed API from the error output.
-   d. Rewrite the COMPLETE source file with FileWriterTool (overwrite=true).
-      Fix only the broken API — preserve all other behaviour.
-   e. Run npm test again.
-   f. Repeat from step 3 until npm test exits with code 0.
-4. Return a repair report: files changed, APIs fixed, and the passing
-   test output as proof.
+JAVASCRIPT REPAIR STEPS — iterate until all JS/TS tests pass:
 
-IMPORTANT: Only fix JavaScript/TypeScript source files from the snapshot above.
+1. Install node dependencies:
+   npm install
+
+2. Check whether a package.json exists and run:
+   npm test
+   If no package.json or no test script exists → report NO_JS_TESTS and stop.
+
+3. If all tests pass → report SUCCESS with the full test output and stop.
+
+4. If any tests fail:
+   a. Read the failing source file(s) using FileReadTool.
+   b. Read the corresponding test file(s) using FileReadTool to understand
+      what behaviour is expected.
+   c. Use TavilySearchTool to search for the breaking change — e.g.:
+      "<package> <version> removed <api> migration" or
+      "<package> changelog <version>".
+   d. Rewrite the COMPLETE source file using FileWriterTool (overwrite=true).
+      Fix only the deprecated/removed API. Do not change anything else.
+   e. Run npm test again.
+   f. If tests still fail, repeat from step 3.
+
+4. Return a repair report covering:
+   - Which files were changed
+   - Which API was broken and what replaced it
+   - The final passing npm test output (exit code 0) as proof
 """,
         expected_output=(
-            "Either a SUCCESS report (all tests passed, with test output), "
-            "a REPAIR report (files changed, APIs fixed, passing test output), "
-            "or NO_JS_TESTS if there are no JavaScript test files."
+            "A SUCCESS report if tests were already passing (with test output), "
+            "a REPAIR report listing: files changed, the deprecated API and its "
+            "modern replacement, and the final npm test output confirming exit code 0, "
+            "or NO_JS_TESTS if no JavaScript test suite was found."
         ),
         agent=javascript_agent,
     )
@@ -535,6 +558,12 @@ def main() -> None:
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
+    # --- Logging: tee everything to crew_run.log (no logic change) ---
+    _fh = _setup_logging()
+    sys.stdout = _TeeStream(sys.stdout, _fh)  # type: ignore[assignment]
+    logging.info("DURC run started — log: %s", LOG_FILE)
+    # ------------------------------------------------------------------
+
     snapshot = _scan_target_dir(BASE_DIR)
 
     print()
@@ -548,7 +577,7 @@ def main() -> None:
     print("[DURC] Files discovered in target_project/:")
     for f in snapshot["files"]:
         print(f"       {f}")
-    print(f"[DURC] Test runners -> {' | '.join(snapshot['test_runners'])}\n")
+    print()
 
     crew = build_crew(snapshot)
     before = _take_snapshot(BASE_DIR)

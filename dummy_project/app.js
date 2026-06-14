@@ -1,7 +1,15 @@
-const uuid = require('uuid');
+const _ = require('lodash');
 
-function generateId() {
-    return uuid.v4();
+function getNames(users) {
+    return _.pluck(users, 'name');
 }
 
-module.exports = { generateId };
+function getTotals(orders) {
+    return _.pluck(orders, 'total');
+}
+
+function hasProduct(products, name) {
+    return _.contains(products, name);
+}
+
+module.exports = { getNames, getTotals, hasProduct };

@@ -12,3 +12,6 @@ package-lock.json
 
 # Environment
 .env
+
+# Logs
+crew_run.log

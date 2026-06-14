@@ -19,7 +19,8 @@ rich>=13.0.0
 
 # Formatting and test execution
 black>=24.0.0
-pytest>=8.0.0
+pytest
+tavily-python
 
 # Target project dependencies
 numpy>=1.26.0

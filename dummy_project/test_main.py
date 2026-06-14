@@ -1,24 +1,27 @@
-import jwt
-from main import run_query, create_user_from_dict, app, decode_token_insecure
+import numpy as np
+import pandas as pd
+from main import get_combined_sales, get_dtype_counts, compute_stats, resize_image
 
-def test_run_query():
-    res = run_query()
-    assert len(res) == 1
-    assert res[0][0] == 1
 
-def test_pydantic_user():
-    user = create_user_from_dict({"name": "Charlie"})
-    assert user.name == "Charlie"
+def test_combined_sales():
+    df = get_combined_sales()
+    assert len(df) == 3
+    assert list(df["product"]) == ["apple", "banana", "cherry"]
 
-def test_flask_app():
-    with app.test_client() as client:
-        client.get('/')
-        assert app.config.get('SETUP_DONE') is True
 
-def test_jwt_decode():
-    token = jwt.encode({"user": "admin"}, "secret", algorithm="HS256")
-    if isinstance(token, bytes):
-        token = token.decode("utf-8")
-    
-    decoded = decode_token_insecure(token)
-    assert decoded["user"] == "admin"
+def test_dtype_counts():
+    result = get_dtype_counts([])
+    assert result["flags"] == [True, False, True]
+    assert result["nums"] == [1, 2, 3]
+
+
+def test_compute_stats():
+    result = compute_stats([10, 20, 30])
+    assert result["mean"] == 20.0
+    assert result["sum"] == 60
+
+
+def test_resize_image():
+    result = resize_image(100, 100)
+    assert result[0] <= 100
+    assert result[1] <= 100
