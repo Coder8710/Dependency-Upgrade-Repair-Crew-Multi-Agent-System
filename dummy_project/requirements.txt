@@ -1,3 +1,4 @@
-pandas==1.5.3
-numpy==1.23.5
-Pillow==9.5.0
+pandas==3.0.3
+numpy==2.4.6
+Pillow==12.2.0
+PyJWT==2.13.0
