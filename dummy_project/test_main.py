@@ -1,6 +1,13 @@
 import numpy as np
 import pandas as pd
-from main import get_combined_sales, get_dtype_counts, compute_stats, resize_image
+from main import (
+    get_combined_sales,
+    get_dtype_counts,
+    compute_stats,
+    resize_image,
+    create_token,
+    decode_token,
+)
 
 
 def test_combined_sales():
@@ -25,3 +32,11 @@ def test_resize_image():
     result = resize_image(100, 100)
     assert result[0] <= 100
     assert result[1] <= 100
+
+
+def test_jwt_roundtrip():
+    payload = {"user": "alice", "role": "admin"}
+    token = create_token(payload, "my-secret")
+    decoded = decode_token(token, "my-secret")
+    assert decoded["user"] == "alice"
+    assert decoded["role"] == "admin"

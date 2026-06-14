@@ -1,6 +1,7 @@
 import pandas as pd
 import numpy as np
 from PIL import Image
+import jwt
 
 
 def get_combined_sales():
@@ -25,3 +26,11 @@ def resize_image(width, height):
     img = Image.new("RGB", (200, 200), color=(128, 64, 32))
     img.thumbnail((width, height), Image.ANTIALIAS)
     return img.size
+
+
+def create_token(payload, secret):
+    return jwt.encode(payload, secret, algorithm="HS256")
+
+
+def decode_token(token, secret):
+    return jwt.decode(token, secret)
