@@ -1,25 +1,21 @@
 const _ = require('lodash');
-const uuidv4 = require('uuid/v4');
-const { check } = require('express-validator/check');
+const { v4: uuidv4 } = require('uuid');
+const { check } = require('express-validator');
 
-function getNames(users) {
-    return _.pluck(users, 'name');
-}
-
-function getTotals(orders) {
-    return _.pluck(orders, 'total');
-}
-
-function hasProduct(products, name) {
-    return _.contains(products, name);
-}
-
-function generateUserId() {
-    return uuidv4();
-}
-
-function getEmailValidator() {
-    return check('email').isEmail();
-}
-
-module.exports = { getNames, getTotals, hasProduct, generateUserId, getEmailValidator };
+module.exports = {
+    getNames(users) {
+        return _.map(users, 'name');
+    },
+    getTotals(orders) {
+        return _.map(orders, 'total');
+    },
+    hasProduct(products, product) {
+        return _.includes(products, product);
+    },
+    generateUserId() {
+        return uuidv4();
+    },
+    getEmailValidator() {
+        return check('email').isEmail();
+    }
+};
