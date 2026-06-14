@@ -1,7 +1,6 @@
 import pandas as pd
 import numpy as np
 from PIL import Image
-import jwt
 
 
 def get_combined_sales():
