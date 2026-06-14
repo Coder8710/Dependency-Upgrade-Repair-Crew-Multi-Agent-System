@@ -1,6 +1,6 @@
 const test = require('node:test');
 const assert = require('node:assert');
-const { getNames, getTotals, hasProduct } = require('./app.js');
+const { getNames, getTotals, hasProduct, generateUserId, getEmailValidator } = require('./app.js');
 
 test('extracts names from user list', () => {
     const users = [{ name: 'Alice' }, { name: 'Bob' }];
@@ -17,4 +17,15 @@ test('extracts totals from order list', () => {
 test('checks if product exists in list', () => {
     assert.strictEqual(hasProduct(['apple', 'banana'], 'apple'), true);
     assert.strictEqual(hasProduct(['apple', 'banana'], 'cherry'), false);
+});
+
+test('generates a valid uuid string', () => {
+    const id = generateUserId();
+    assert.strictEqual(typeof id, 'string');
+    assert.strictEqual(id.length, 36);
+});
+
+test('builds an email validator', () => {
+    const validatorChain = getEmailValidator();
+    assert.strictEqual(typeof validatorChain.run, 'function');
 });
