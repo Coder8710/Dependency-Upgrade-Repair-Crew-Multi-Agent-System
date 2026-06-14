@@ -34,12 +34,13 @@ graph TD
 
 #### AI & Orchestration
 - **[CrewAI](https://www.crewai.com/)**: Provides the multi-agent framework and hierarchical process management. It allows the assignment of specific roles (e.g., Python Maintainer, JS Maintainer) to independent sub-agents.
-- **Amazon Bedrock (Nova Pro)**: The foundational Large Language Model (`us.amazon.nova-pro-v1:0`) that powers the agents' reasoning, code generation, and decision-making capabilities.
+- **Amazon Bedrock (Nova Pro)**: The foundational Large Language Model that powers the agents' reasoning, code generation, and decision-making capabilities.
 
 #### Tools & Research
 - **[Tavily Search API](https://tavily.com/)**: Enables the agents to perform semantic web searches specifically optimized for LLMs to find GitHub issues, StackOverflow discussions, and library changelogs.
 - **CrewAI Tools (`ScrapeWebsiteTool`)**: Allows the agents to drill down into the URLs discovered by Tavily, scraping the full text of migration guides to extract exact, modern syntax requirements.
 - **CrewAI Tools (`FileReadTool` / `FileWriterTool`)**: Grants the agents read/write access to the repository's source code.
+- **Custom Shell Execution (`RunTargetCommandTool`)**: A custom-built tool that allows the agents to execute CLI commands (like `pytest` or `npm test`) inside the sandboxed environment to verify if their code fixes successfully resolve the dependency breakages.
 
 #### Infrastructure & CI/CD
 - **GitHub Actions**: The automation backbone that listens for `pull_request` events, provisions the Ubuntu runners, manages secrets securely, and executes git commands.
