@@ -2,7 +2,7 @@
 
 DURC is an autonomous, AI-driven CI/CD pipeline agent designed to automatically fix breaking code changes caused by automated dependency upgrades. 
 
-When a tool like Dependabot bumps a library to a major new version, it often results in broken APIs and failing tests. DURC operates entirely within the CI environment, analyzing test failures, researching migration paths on the live web, rewriting the broken code, and pushing the verified fixes directly back to the pull request.
+When a tool like Github Dependabot bumps a library to a major new version, it often results in broken APIs and failing tests. DURC operates entirely within the CI environment, analyzing test failures, researching migration paths on the live web, rewriting the broken code, and pushing the verified fixes directly back to the pull request.
 
 ### Core Architecture & Workflow
 1. **Detection**: GitHub Actions intercepts any Pull Request opened by Dependabot.
